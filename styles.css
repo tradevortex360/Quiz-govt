@@ -90,3 +90,4 @@ th{font-size:12px;color:var(--muted);font-weight:600}
 .bankq{border-bottom:1px solid var(--line);padding:10px 0}
 .bankq .ans{color:var(--good);font-weight:600}
 .hidden{display:none!important}
+.qtext{white-space:normal}

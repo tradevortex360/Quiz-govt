@@ -15,27 +15,31 @@
     { name: "National & International", ch: [11, 12] },
   ];
 
-  // ---------- exam patterns ----------
+  // ---------- exam patterns (see #/patterns for sources) ----------
+  // Chapter order: 0 S&T, 1 Reports, 2 Schemes, 3 Appointments, 4 Sports, 5 Days, 6 Awards, 7 Bills, 8 Books, 9 Budget, 10 Defence, 11 National, 12 International
+  const W_NTPC = [12, 18, 10, 6, 9, 5, 7, 3, 4, 10, 6, 5, 5];
+  const W_WBCS = [4, 8, 10, 4, 12, 4, 8, 4, 2, 14, 4, 8, 18];
+  const W_WBPSC = W_NTPC.map((v, i) => (v + W_WBCS[i]) / 2);
   const EXAMS = {
-    "wbpsc-misc": {
-      title: "WBPSC Miscellaneous — General Knowledge",
-      short: "WBPSC Misc GK", n: 75, minutes: 68, plus: 2, minus: 0.5,
-      note: "Prelims GK part: 75 Qs × 2 marks, −0.5 per wrong. Full paper is 100 Qs in 90 min (incl. 25 arithmetic), so the GK share is timed at 68 min.",
-    },
-    "wbcs": {
-      title: "WBCS Prelims style — Current Events",
-      short: "WBCS CA", n: 100, minutes: 75, plus: 1, minus: 0.25,
-      note: "WBCS prelims runs 200 Qs in 150 min, +1 / −0.25. This is a 100-question current-events block at the same pace.",
+    "ntpc-ca": {
+      title: "RRB NTPC CBT-1 — Current Affairs share", short: "NTPC CA block", n: 12, minutes: 11, plus: 1, minus: 1 / 3, w: W_NTPC, stmt: 0,
+      note: "CBT-1 is 100 Qs in 90 min (40 GA). Current affairs made up about 6–13 of the 40 GA questions per shift in 2025, all direct one-liners. This block is 12 questions at exam pace.",
     },
     "ntpc": {
-      title: "RRB NTPC CBT-1 — General Awareness",
-      short: "NTPC GA", n: 40, minutes: 36, plus: 1, minus: 1 / 3,
-      note: "CBT-1 has 40 GA Qs in a 100-Q, 90-min paper, −1/3 per wrong. GA share timed at 36 min.",
+      title: "RRB NTPC CBT-1 — 40-question GA drill", short: "NTPC GA drill", n: 40, minutes: 36, plus: 1, minus: 1 / 3, w: W_NTPC, stmt: 0,
+      note: "Same marking and pace as the GA section, but every question is current affairs (the real section also has static GK, history, science). One-liners only, as in the 2025 papers.",
     },
-    "ntpc-full": {
-      title: "RRB NTPC length — 100 Current Affairs Qs",
-      short: "NTPC 100", n: 100, minutes: 90, plus: 1, minus: 1 / 3,
-      note: "Full CBT-1 length and timing, all questions from current affairs, −1/3 per wrong.",
+    "ntpc-cbt2": {
+      title: "RRB NTPC CBT-2 style — GA drill", short: "NTPC CBT-2", n: 50, minutes: 38, plus: 1, minus: 1 / 3, w: W_NTPC, stmt: 0.1,
+      note: "CBT-2 has 50 GA questions in a 120-question, 90-minute paper. Coaching practice sets for CBT-2 add some 'consider the statements' items, so about 10% here are statement-based (an estimate).",
+    },
+    "wbcs": {
+      title: "WBCS Prelims — Current Events section", short: "WBCS CE", n: 25, minutes: 19, plus: 1, minus: 1 / 3, w: W_WBCS, stmt: 0.04,
+      note: "WBCS prelims: 200 Qs in 150 min, 25 of them 'Current events of national & international importance', −1/3 per wrong. In the 2023 paper the current-events questions were all direct one-liners and international news was the biggest share, so this section is weighted that way with at most one statement question.",
+    },
+    "wbpsc-misc": {
+      title: "WBPSC Miscellaneous — 75-question GK drill", short: "WBPSC Misc GK", n: 75, minutes: 68, plus: 2, minus: 0.5, w: W_WBPSC, stmt: 0.04,
+      note: "Prelims: 75 GK + 25 arithmetic in 90 min, 2 marks each, −0.5 per wrong. GK share timed at 68 min. The real GK part mixes static and current topics; this drill is current affairs only, almost all one-liners.",
     },
   };
   const SETS = 10;
@@ -52,25 +56,33 @@
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
   const attempts = () => load(LS_ATT, []);
+  const qhtml = t => esc(t).replace(/\n/g, "<br>");
 
-  // ---------- build a paper ----------
+  // ---------- build a paper: chapter quotas from exam weights, a few statement questions ----------
+  function apportion(total, weights) {
+    const sum = weights.reduce((a, b) => a + b, 0), raw = weights.map(w => total * w / sum);
+    const q = raw.map(Math.floor); let rem = total - q.reduce((a, b) => a + b, 0);
+    raw.map((r, i) => [r - q[i], i]).sort((a, b) => b[0] - a[0]).slice(0, rem).forEach(([, i]) => q[i]++);
+    return q;
+  }
   function buildPaper(examKey, set) {
-    const ex = EXAMS[examKey];
-    const pools = SECTIONS.map(s => Q.filter(q => s.ch.includes(q.c)).map(q => q.id));
-    const total = pools.reduce((a, p) => a + p.length, 0);
-    let quotas = pools.map(p => Math.floor(ex.n * p.length / total));
-    let rem = ex.n - quotas.reduce((a, b) => a + b, 0);
-    const fr = pools.map((p, i) => [ex.n * p.length / total - quotas[i], i]).sort((a, b) => b[0] - a[0]);
-    for (let k = 0; k < rem; k++) quotas[fr[k][1]]++;
-    const isRandom = set === "random";
-    return SECTIONS.map((s, i) => {
-      const seed = isRandom ? (Date.now() + i * 7919) : hashStr(examKey + "|" + s.name);
-      const order = shuffle(pools[i], rng(seed));
-      let ids;
-      if (isRandom) ids = order.slice(0, quotas[i]);
-      else { const start = ((+set - 1) * quotas[i]) % order.length; ids = []; for (let k = 0; k < quotas[i]; k++) ids.push(order[(start + k) % order.length]); }
-      return { name: s.name, ids };
-    }).filter(s => s.ids.length);
+    const ex = EXAMS[examKey], random = set === "random", k = random ? 0 : +set - 1;
+    const R = seed => rng(random ? (Date.now() ^ seed) : hashStr(examKey + "|" + seed));
+    const quota = apportion(ex.n, ex.w);
+    const nS = Math.round(ex.n * ex.stmt);
+    // statement questions
+    const sPool = shuffle(Q.filter(q => q.t === "s" && ex.w[q.c] > 0).map(q => q.id), R("stmt"));
+    const picked = [];
+    for (let i = 0; i < nS && sPool.length; i++) picked.push(sPool[(k * nS + i) % sPool.length]);
+    picked.forEach(id => { const c = byId.get(id).c; if (quota[c] > 0) quota[c]--; else { const m = quota.indexOf(Math.max(...quota)); quota[m]--; } });
+    // one-liners per chapter
+    CH.forEach((_, c) => {
+      if (!quota[c]) return;
+      const pool = shuffle(Q.filter(q => q.t === "o" && q.c === c).map(q => q.id), R("ch" + c));
+      const start = (k * quota[c]) % pool.length;
+      for (let i = 0; i < quota[c]; i++) picked.push(pool[(start + i) % pool.length]);
+    });
+    return SECTIONS.map(s => ({ name: s.name, ids: shuffle(picked.filter(id => s.ch.includes(byId.get(id).c)), R("sec" + s.name)) })).filter(s => s.ids.length);
   }
 
   // ---------- router ----------
@@ -87,6 +99,7 @@
     if (h[0] === "practice") return viewPractice();
     if (h[0] === "bank") return viewBank();
     if (h[0] === "analytics") return viewAnalytics();
+    if (h[0] === "patterns") return viewPatterns();
     viewHome();
   }
 
@@ -99,7 +112,7 @@
     if (run) html += `<div class="card" style="border-color:var(--accent)"><h3>Test in progress</h3><div class="meta">${esc(run.title)} · ${run.set === "random" ? "Random set" : "Set " + run.set} · ${fmt(run.remaining)} left</div><div class="row"><a class="btn primary" href="#/exam">Resume</a><button class="btn ghost" id="discard">Discard</button></div></div><div style="height:12px"></div>`;
     html += `<div class="grid">`;
     for (const [k, ex] of Object.entries(EXAMS)) {
-      html += `<div class="card"><h3>${esc(ex.title)}</h3><div class="meta">${ex.n} Qs · ${ex.minutes} min · +${r2(ex.plus)} / −${r2(ex.minus)}</div><p class="muted" style="font-size:13px;margin:0 0 10px">${esc(ex.note)}</p><div class="row">`;
+      html += `<div class="card"><h3>${esc(ex.title)}</h3><div class="meta">${ex.n} Qs · ${ex.minutes} min · +${r2(ex.plus)} / −${r2(ex.minus)}${ex.stmt ? " · ~" + Math.round(ex.stmt * 100) + "% statement-type" : " · one-liners"}</div><p class="muted" style="font-size:13px;margin:0 0 10px">${esc(ex.note)}</p><div class="row">`;
       for (let s = 1; s <= SETS; s++) html += `<a class="btn small ${doneKey.has(k + "|" + s) ? "" : "ghost"}" href="#/start/${k}/${s}" title="${doneKey.has(k + "|" + s) ? "Attempted" : "Not attempted"}">${doneKey.has(k + "|" + s) ? "✓ " : ""}Set ${s}</a>`;
       html += `<a class="btn small primary" href="#/start/${k}/random">Random</a></div></div>`;
     }
@@ -189,7 +202,7 @@
     <div class="tabs">${S.map((s, i) => { const done = s.ids.filter(x => RUN.ans[x] !== undefined).length; const dis = RUN.secLimit && i !== RUN.cur.s; return `<button class="tab ${i === RUN.cur.s ? "active" : ""}" data-sec="${i}" ${dis ? "disabled" : ""}>${s.locked ? "🔒 " : ""}${esc(s.name)} · ${done}/${s.ids.length}</button>`; }).join("")}</div>
     <div class="exam-body"><div>
       <div class="qcard"><div class="qnum"><span>Question ${RUN.cur.i + 1} of ${cs.ids.length} in this section</span><span>${esc(CH[q.c])}</span></div>
-        <div class="qtext">${esc(q.q)}</div>
+        <div class="qtext">${qhtml(q.q)}</div>
         ${q.o.map((o, k) => `<button class="opt ${RUN.ans[id] === k ? "sel" : ""}" data-k="${k}"><span class="k">${"ABCD"[k]}</span><span>${esc(o)}</span></button>`).join("")}
         <div class="actions"><div class="row"><button class="btn" id="prev">‹ Prev</button><button class="btn" id="clear">Clear</button></div>
           <div class="row"><button class="btn" id="mark" style="color:var(--review)">${RUN.rev[id] ? "Unmark" : "Mark for review"} &amp; next</button>${RUN.secLimit && RUN.cur.i === cs.ids.length - 1 && RUN.cur.s < S.length - 1 ? `<button class="btn primary" id="nextSec">Save &amp; next section ›</button>` : `<button class="btn primary" id="next">Save &amp; next ›</button>`}</div></div>
@@ -278,7 +291,7 @@
       if (f === "w") ps = ps.filter(p => p.sel !== null && !p.ok); if (f === "s") ps = ps.filter(p => p.sel === null); if (f === "c") ps = ps.filter(p => p.ok);
       if (f === "slow") ps = ps.sort((a, b) => b.t - a.t).slice(0, 10);
       $("#rev").innerHTML = ps.length ? ps.map(p => { const q = byId.get(p.id); const tag = p.sel === null ? `<span class="tag s">Skipped</span>` : p.ok ? `<span class="tag c">Correct</span>` : `<span class="tag w">Wrong</span>`;
-        return `<div class="review-item"><div class="qnum"><span>Q${p.n} · ${esc(CH[q.c])}</span><span>${tag} · ${p.t}s</span></div><div class="qtext" style="font-size:15px">${esc(q.q)}</div>
+        return `<div class="review-item"><div class="qnum"><span>Q${p.n} · ${esc(CH[q.c])}</span><span>${tag} · ${p.t}s</span></div><div class="qtext" style="font-size:15px">${qhtml(q.q)}</div>
         ${q.o.map((o, k) => `<div class="opt ${k === q.a ? "right" : (k === p.sel ? "wrong" : "")}" style="cursor:default"><span class="k">${"ABCD"[k]}</span><span>${esc(o)}</span></div>`).join("")}<div class="expl">${esc(q.e)}</div></div>`; }).join("") : `<div class="empty">Nothing here.</div>`;
     };
     $("#flt").querySelectorAll("button").forEach(b => b.onclick = () => { $("#flt").querySelectorAll("button").forEach(x => x.classList.remove("primary")); b.classList.add("primary"); renderRev(b.dataset.f); });
@@ -304,11 +317,13 @@
       <label class="f">Chapter<select id="pch"><option value="all">All chapters</option>${CH.map((c, i) => `<option value="${i}" ${pre == i ? "selected" : ""}>${esc(c)} (${Q.filter(q => q.c === i).length})</option>`).join("")}<option value="mist" ${mode === "mist" ? "selected" : ""}>My mistakes (${wrongIds.length})</option></select></label>
       <label class="f">Questions<select id="pn"><option>10</option><option selected>20</option><option>50</option><option value="9999">All</option></select></label>
       <label class="f">Time per question<select id="pt"><option value="0">No limit</option><option value="20">20 s</option><option value="30" selected>30 s</option><option value="45">45 s</option><option value="60">60 s</option></select></label>
+      <label class="f">Question type<select id="pty"><option value="all">All types</option><option value="o">One-liners</option><option value="s">Statement / match / order (${Q.filter(q => q.t === "s").length})</option></select></label>
       <label class="f">Order<select id="po"><option value="r">Shuffled</option><option value="b">Book order</option></select></label>
       <button class="btn primary" id="pgo">Start</button></div></div>`;
     $("#pgo").onclick = () => {
       const ch = $("#pch").value, n = +$("#pn").value, t = +$("#pt").value;
       let pool = ch === "all" ? Q.map(q => q.id) : ch === "mist" ? wrongIds : Q.filter(q => q.c === +ch).map(q => q.id);
+      const ty = $("#pty").value; if (ty !== "all") pool = pool.filter(id => byId.get(id).t === ty);
       if (!pool.length) { toast("No questions here yet."); return; }
       if ($("#po").value === "r") pool = shuffle(pool, rng(Date.now()));
       PR = { ids: pool.slice(0, n), i: 0, sel: {}, t: {}, lim: t, title: ch === "all" ? "Practice — all chapters" : ch === "mist" ? "Practice — my mistakes" : "Practice — " + CH[+ch], start: Date.now() };
@@ -327,7 +342,7 @@
     const c = PR.ids.filter(x => PR.sel[x] === byId.get(x).a).length, ans = PR.ids.filter(x => PR.sel[x] !== undefined).length;
     app.innerHTML = `<div class="exam-head"><div><h3 style="margin:0">${esc(PR.title)}</h3><div class="muted" style="font-size:13px">Q ${PR.i + 1}/${PR.ids.length} · ${c} correct of ${ans}</div></div>
     <div class="timers"><div class="timer" id="ptime">${PR.lim ? "Time left" : "This question"}<b>${fmt(PR.lim ? PR.lim - (PR.t[id] || 0) : (PR.t[id] || 0))}</b></div><div class="timer">Elapsed<b>${fmt((Date.now() - PR.start) / 1000)}</b></div></div></div>
-    <div class="qcard"><div class="qnum"><span>${esc(CH[q.c])}</span><span>${done ? Math.round(PR.t[id] || 0) + "s" : ""}</span></div><div class="qtext">${esc(q.q)}</div>
+    <div class="qcard"><div class="qnum"><span>${esc(CH[q.c])}</span><span>${done ? Math.round(PR.t[id] || 0) + "s" : ""}</span></div><div class="qtext">${qhtml(q.q)}</div>
     ${q.o.map((o, k) => { let cls = ""; if (done) { if (k === q.a) cls = "right"; else if (k === PR.sel[id]) cls = "wrong"; } return `<button class="opt ${cls}" data-k="${k}" ${done ? "disabled" : ""}><span class="k">${"ABCD"[k]}</span><span>${esc(o)}</span></button>`; }).join("")}
     ${done ? `<div class="expl">${PR.sel[id] === null ? "<b>Time up.</b> " : PR.sel[id] === q.a ? "<b>Correct.</b> " : "<b>Not quite.</b> "}${esc(q.e)}</div>` : ""}
     <div class="actions"><button class="btn" id="pprev" ${PR.i ? "" : "disabled"}>‹ Prev</button><div class="row">${done ? "" : `<button class="btn" id="pskip">Skip</button>`}${PR.i < PR.ids.length - 1 ? `<button class="btn primary" id="pnext">Next ›</button>` : ""}<button class="btn good" id="pend">Finish</button></div></div></div>`;
@@ -361,7 +376,7 @@
       const list = Q.filter(q => (ch === "all" || q.c === +ch) && (!s || (q.q + " " + q.o.join(" ") + " " + q.e).toLowerCase().includes(s)));
       const pages = Math.max(1, Math.ceil(list.length / per)); page = Math.min(page, pages - 1);
       $("#bcount").textContent = `${list.length} questions`;
-      $("#blist").innerHTML = list.slice(page * per, page * per + per).map(q => `<div class="bankq"><div class="muted" style="font-size:12px">#${q.id} · ${esc(CH[q.c])}</div><div style="font-weight:600;margin:2px 0 4px">${esc(q.q)}</div><div style="font-size:14px">${q.o.map((o, k) => `<span class="${show && k === q.a ? "ans" : ""}">${"ABCD"[k]}) ${esc(o)}</span>`).join(" &nbsp; ")}</div>${show ? `<div class="muted" style="font-size:13px;margin-top:4px">${esc(q.e)}</div>` : ""}</div>`).join("") || `<div class="empty">No matches.</div>`;
+      $("#blist").innerHTML = list.slice(page * per, page * per + per).map(q => `<div class="bankq"><div class="muted" style="font-size:12px">#${q.id} · ${esc(CH[q.c])}</div><div style="font-weight:600;margin:2px 0 4px">${qhtml(q.q)}</div><div style="font-size:14px">${q.o.map((o, k) => `<span class="${show && k === q.a ? "ans" : ""}">${"ABCD"[k]}) ${esc(o)}</span>`).join(" &nbsp; ")}</div>${show ? `<div class="muted" style="font-size:13px;margin-top:4px">${esc(q.e)}</div>` : ""}</div>`).join("") || `<div class="empty">No matches.</div>`;
       $("#bpager").innerHTML = pages > 1 ? `<button class="btn small" id="bp" ${page ? "" : "disabled"}>‹</button><span class="muted">Page ${page + 1} / ${pages}</span><button class="btn small" id="bn" ${page < pages - 1 ? "" : "disabled"}>›</button>` : "";
       const bp = $("#bp"), bn = $("#bn"); if (bp) bp.onclick = () => { page--; draw(); scrollTo(0, 0); }; if (bn) bn.onclick = () => { page++; draw(); scrollTo(0, 0); };
     };
@@ -387,17 +402,23 @@
       <div class="stat"><div class="v">${Math.round(allP.reduce((a, p) => a + p.t, 0) / allP.length)}s</div><div class="l">Avg time per question</div></div>
       <div class="stat"><div class="v bad-t">${mist}</div><div class="l">Open mistakes</div></div>
     </div>
+    ${typeRow(allP)}
     ${weak.length ? `<div class="card" style="border-color:var(--warn)"><h3>Focus next on</h3><div class="row">${weak.map(w => `<a class="btn small" href="#/practice?ch=${w.ci}">${esc(w.nm)} · ${w.acc}%</a>`).join("")}${mist ? `<a class="btn small primary" href="#/practice?mode=mist">Redo ${mist} mistakes</a>` : ""}</div></div>` : ""}
     <h2>Score trend (mock tests)</h2><div class="card">${mocks.length ? trendChart(mocks) : `<div class="empty">Take a mock test to see your trend.</div>`}</div>
     <h2>Chapter-wise performance</h2><div class="tablewrap"><table><tr><th>Chapter</th><th>Attempted</th><th>Accuracy</th><th>Avg time</th><th>Coverage</th></tr>
     ${chStats.map(s => `<tr><td><a href="#/practice?ch=${s.ci}">${esc(s.nm)}</a></td><td>${s.at}</td><td><div class="row" style="flex-wrap:nowrap"><div class="bar"><span style="width:${s.acc}%;background:${s.acc >= 70 ? "var(--good)" : s.acc >= 45 ? "var(--warn)" : "var(--bad)"}"></span></div>${s.at ? s.acc + "%" : "–"}</div></td><td>${s.n ? Math.round(s.avgT) + "s" : "–"}</td><td>${s.cover}/${s.total}</td></tr>`).join("")}</table></div>
     <h2>Section-wise (mock tests)</h2>${sectionAgg(mocks)}
     <h2>All attempts</h2><div class="tablewrap"><table><tr><th>Date</th><th>Test</th><th>Score</th><th>Accuracy</th><th>Time</th><th></th></tr>
-    ${A.slice().reverse().map(a => `<tr><td>${new Date(a.date).toLocaleDateString()}</td><td>${esc(a.type === "mock" ? EXAMS[a.exam]?.short + " · " + (a.set === "random" ? "Random" : "Set " + a.set) : a.title)}</td><td>${a.score}/${a.max}</td><td>${pct(a.correct, a.correct + a.wrong)}%</td><td>${fmt(a.timeUsed)}</td><td><a href="#/result/${a.id}">View</a></td></tr>`).join("")}</table></div>
+    ${A.slice().reverse().map(a => `<tr><td>${new Date(a.date).toLocaleDateString()}</td><td>${esc(a.type === "mock" ? (EXAMS[a.exam]?.short || a.title) + " · " + (a.set === "random" ? "Random" : "Set " + a.set) : a.title)}</td><td>${a.score}/${a.max}</td><td>${pct(a.correct, a.correct + a.wrong)}%</td><td>${fmt(a.timeUsed)}</td><td><a href="#/result/${a.id}">View</a></td></tr>`).join("")}</table></div>
     <div class="row" style="margin-top:14px"><button class="btn" id="exp">Export data</button><label class="btn" style="cursor:pointer">Import data<input type="file" id="imp" accept=".json" class="hidden"></label><button class="btn ghost" id="clr" style="color:var(--bad)">Clear all data</button></div>`;
     $("#exp").onclick = () => { const b = new Blob([JSON.stringify(A)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "ca26-analytics.json"; a.click(); };
     $("#imp").onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { try { const d = JSON.parse(t); if (Array.isArray(d)) { const m = new Map(attempts().map(a => [a.id, a])); d.forEach(a => m.set(a.id, a)); save(LS_ATT, [...m.values()].sort((a, b) => a.date - b.date)); viewAnalytics(); } } catch (err) { toast("That file couldn't be read."); } }); };
     $("#clr").onclick = () => { if (confirm("Delete all attempts and analytics from this browser?")) { localStorage.removeItem(LS_ATT); viewAnalytics(); } };
+  }
+  function typeRow(allP) {
+    const t = ty => { const ps = allP.filter(p => (byId.get(p.id)?.t || "o") === ty && p.sel !== null); return [ps.filter(p => p.ok).length, ps.length]; };
+    const [oc, on] = t("o"), [sc, sn] = t("s");
+    return `<div class="tablewrap" style="margin-bottom:12px"><table><tr><th>Question type</th><th>Attempted</th><th>Accuracy</th></tr><tr><td>Direct one-liners</td><td>${on}</td><td>${on ? pct(oc, on) + "%" : "–"}</td></tr><tr><td>Statement / match / order</td><td>${sn}</td><td>${sn ? pct(sc, sn) + "%" : "–"}</td></tr></table></div>`;
   }
   function sectionAgg(mocks) {
     if (!mocks.length) return `<div class="card empty">No mock tests yet.</div>`;
@@ -416,5 +437,18 @@
     </svg><div class="legend" style="grid-template-columns:repeat(2,auto);justify-content:start;gap:12px"><span><i style="background:var(--accent)"></i>Score % (after negative marks)</span><span><i style="background:var(--muted)"></i>Accuracy %</span></div>`;
   }
 
+  // ---------- patterns ----------
+  function viewPatterns() {
+    const row = (k) => { const ex = EXAMS[k]; return `<tr><td>${esc(ex.title)}</td><td>${ex.n}</td><td>${ex.minutes} min</td><td>+${r2(ex.plus)} / −${r2(ex.minus)}</td><td>${ex.stmt ? Math.round(ex.stmt * 100) + "%" : "0%"}</td></tr>`; };
+    const wt = (w) => { const s = w.reduce((a, b) => a + b, 0); return CH.map((c, i) => Math.round(w[i] / s * 100)); };
+    const a = wt(W_NTPC), b = wt(W_WBCS), c = wt(W_WBPSC);
+    app.innerHTML = `<h1>How the mocks match the real exams</h1><p class="sub">Based on 2024–2026 exam analyses and question papers. Your book covers current affairs only, so each mock reproduces the current-affairs part of the paper.</p>
+    <h2>Formats</h2><div class="tablewrap"><table><tr><th>Mock</th><th>Qs</th><th>Time</th><th>Marking</th><th>Statement-type</th></tr>${Object.keys(EXAMS).map(row).join("")}</table></div>
+    <h2>Question style</h2><div class="card"><p style="margin:0 0 8px">Recent RRB NTPC CBT-1 current-affairs questions and the WBCS 2023 current-events questions were direct one-line MCQs. Statement and match questions are rare in these papers and more common in WBCS-new/UPSC-style and CBT-2 practice, so most mocks are one-liners with only a few statement items.</p><p class="muted" style="margin:0;font-size:13px">${Q.filter(q => q.t === "o").length} one-liners · ${Q.filter(q => q.t === "s").length} statement / match / order / odd-one-out questions. Practise the second kind from the Practice page.</p></div>
+    <h2>Topic weights used (% of each mock)</h2><div class="tablewrap"><table><tr><th>Chapter</th><th>NTPC</th><th>WBCS</th><th>WBPSC Misc</th></tr>${CH.map((ch, i) => `<tr><td>${esc(ch)}</td><td>${a[i]}</td><td>${b[i]}</td><td>${c[i]}</td></tr>`).join("")}</table></div>
+    <p class="muted" style="font-size:13px">NTPC weights follow topic counts from 2025 CBT-1 shift analyses (reports/rankings, economy and budget were the largest). WBCS weights follow the 2023 current-events questions (international news was the largest share). No public topic breakdown exists for WBPSC Miscellaneous current affairs, so it uses the average of the two.</p>`;
+  }
+
+  window.__t = { buildPaper, EXAMS };
   route();
 })();
