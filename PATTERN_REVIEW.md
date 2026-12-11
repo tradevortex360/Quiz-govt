@@ -1,6 +1,6 @@
 # Pattern review — WBPSC / WBCS and RRB NTPC
 
-Review date: 10 December 2026. Scope: does this question bank and its mock tests follow the current-affairs part of recent WBPSC, WBCS and RRB NTPC papers?
+Review date: 11 December 2026 (updated for 2026-only questions). Scope: does this question bank and its mock tests follow the current-affairs part of recent WBPSC, WBCS and RRB NTPC papers?
 
 ## 1. What the real exams look like
 
@@ -43,8 +43,12 @@ Topic weights (% of paper): NTPC — Reports & Rankings 18, Science & Tech 12, S
 
 ## 4. Question bank
 
-- 1,164 questions: 1,080 direct one-liners + 84 statement / match / chronology / odd-one-out.
-- Every one-liner's correct answer was checked against the book text by script.
+- 936 questions: 892 direct one-liners + 44 statement / match / chronology / odd-one-out.
+- Scope: only events from January 2026 onward, and only facts printed in the book. Outside sources were used for the exam pattern only, never for question content.
+- Dropped from the earlier version: every 2025-or-earlier event (e.g. Chandrayaan-3, Aditya-L1, NISAR, COP30, G20 Johannesburg, Nobel 2025, Sahitya Akademi 2025, 2025 sports results, 2025 defence orders) and pure background/history items (founding years, HQs, Panchamrit, labour-code counts).
+- Kept: items the book dates to 2026, reports released in 2026, and undated items listed as recent news unless known to be pre-2026. Reports such as Swachh Survekshan 2025–26 or the Economic Survey 2025–26 are kept because they were released in 2026.
+- Chapters with few 2026 items (Schemes 19, Books 35) repeat across the 10 fixed sets; no question repeats inside one paper.
+- Every one-liner's correct answer was checked against the book text by script (the few misses are two-column layout splits, checked by hand).
 - Answer positions are spread across A–D (no position bias above about 27%).
 
 ## 5. Known limits
